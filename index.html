@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pressline · News analyser</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:24px;background:#f7f6ef;color:#152f2c;font:16px/1.55 system-ui}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:2px solid;padding-bottom:16px;font:bold 28px Georgia}small,label,h3{font: bold 12px system-ui;letter-spacing:1.3px;text-transform:uppercase}header small{color:#007760}h1{font:normal clamp(38px,6vw,70px)/1 Georgia;margin:40px 0 14px}p{margin:10px 0 22px}main,#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}textarea,article{background:white;border:1px solid #c7d0c8;border-radius:10px;width:100%;padding:20px}textarea{display:block;margin:10px 0;height:205px;resize:vertical;font:16px/1.6 Georgia;color:inherit}button{font:bold 14px system-ui;padding:12px 18px;border:1px solid #afbbb1;border-radius:6px;color:inherit;background:transparent;cursor:pointer}button:hover{background:#dde9dd}#run{background:#124b41;color:white}nav{margin:12px 0 24px;justify-content:start}#demo{margin-left:auto}h2{font:28px Georgia;margin:0}h3{color:#15715d;margin:22px 0 6px}#common{background:#dcebe0;padding:18px;margin-bottom:16px;border-radius:8px}#common:empty{display:none}section{overflow-wrap:anywhere}footer{margin:24px 0;font-size:14px;color:#50655e}
+</style>
+<header>◩ Pressline <small>● Local analysis</small></header>
+<h1>Read between the headlines.</h1>
+<p>Paste one English report for a quick breakdown or add a second to compare coverage.</p>
+<main><div><label for="a">01 / First report</label><textarea id="a" placeholder="Paste a headline or article…"></textarea></div>
+<div><label for="b">02 / Second report · optional</label><textarea id="b" placeholder="How did another source cover it?"></textarea></div></main>
+<nav><button id="run">Analyse →</button><button id="clear">Clear</button><button id="demo">Try a fictional example</button></nav>
+<section aria-live="polite"><div id="common"></div><div id="cards"></div></section>
+<footer>Text stays on this device. Summaries select original sentences by keyword frequency. Wording counts ignore context and negation. Check claims against original sources before drawing conclusions.</footer>
+<script>
+const $=id=>document.getElementById(id)
+const stop=new Set("this that their there these those with from have been will were said about after before which would could should into over more than also when they some each other what while under according through during".split(" "))
+const words=s=>s.toLowerCase().match(/[a-z]+/g)||[]
+const positive=words("gain gains growth record improvement success benefit benefits win wins surge rises boost relief breakthrough")
+const negative=words("crisis loss losses risk risks failure disaster shock collapse threat threats slump falls delays chaos deadly")
+function analyse(s){
+ const tokens=words(s), freq=new Map()
+ for(const w of tokens)if(w.length>3&&!stop.has(w))freq.set(w,(freq.get(w)||0)+1)
+ const terms=[...freq.keys()].sort((a,b)=>freq.get(b)-freq.get(a))
+ const sentences=Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(s),x=>x.segment.trim()).filter(Boolean)
+ const summary=sentences.map((line,i)=>{
+ const t=words(line)
+ return {line,i,score:[...new Set(t)].reduce((v,w)=>v+(freq.get(w)||0),0)/Math.sqrt(t.length||1)}
+ }).sort((a,b)=>b.score-a.score).slice(0,2).sort((a,b)=>a.i-b.i).map(x=>x.line).join(' ')
+ const hits=list=>tokens.filter(w=>list.includes(w))
+ return {terms,summary,up:hits(positive),down:hits(negative),numbers:[...new Set(s.match(/[₹$€£]?\d+(?:[,.]\d+)*%?/g)||[])]}
+}
+function add(parent,tag,value){
+ const e=document.createElement(tag);e.textContent=value;parent.append(e);return e
+}
+const list=arr=>arr.slice(0,10).join(' · ' )||'None found'
+function reset(){ $('cards').replaceChildren();$('common').textContent='' }
+function run(){
+ reset()
+ const reports=['a','b'].map(id=>$(id).value.trim())
+ if(!reports[0]){$('common').textContent='Add text to the first report to begin.';$('a').focus();return}
+ const data=reports.filter(Boolean).map(analyse)
+ if(data.length===2)$('common').textContent='Shared keywords  /  '+list(data[0].terms.filter(w=>data[1].terms.includes(w)))
+ data.forEach((d,i)=>{
+ const card=add($('cards'),'article',''),other=data[1-i]
+ add(card,'h2','Report '+(i+1))
+ function row(k,v){add(card,'h3',k);add(card,'div',v)}
+ row('Key excerpts',d.summary)
+ row(other?'Keywords unique to this report':'Top keywords',list(d.terms.filter(w=>!other?.terms.includes(w))))
+ row('Figures to verify',list(d.numbers))
+ for(const [name,h] of [['Positive',d.up],['Negative',d.down]])row(name+' wording · '+h.length,list([...new Set(h)]))
+ })
+}
+$('run').onclick=run
+for(const id of ['a','b'])$(id).oninput=reset
+$('clear').onclick=()=>{$('a').value=$('b').value='';reset();$('a').focus()}
+$('demo').onclick=()=>{
+ $('a').value='Riverford celebrates a breakthrough in public transport. The city added 40 electric buses on Monday. Officials expect a 15% boost in bus capacity.'
+ $('b').value='Riverford launches 40 electric buses despite charging delays. Drivers warn of a risk of queues at the depot. The city plans two new charging stations.'
+ run()
+}
+</script></html>
